@@ -1,0 +1,86 @@
+name: THAW checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - run: python -m pip install -r api/requirements.txt
+      - run: python -m pip install ruff==0.11.10
+      - run: ruff check api && ruff format --check api
+      - run: npm run typecheck
+      - run: docker compose up --build --wait --wait-timeout 120 api
+      - run: curl -fsS http://127.0.0.1:8001/health
+      - run: npm run test:integration
+      - if: always()
+        run: docker compose down
+      - run: npm run lint && npm run format:check
+      - run: npm run build-storybook
+        env:
+          STORYBOOK_DISABLE_TELEMETRY: "1"
+      - run: npm test
+        env:
+          TZ: Europe/Istanbul
+      - run: python -m unittest discover -s api -v
+      - run: npx --yes firebase-tools@14.17.0 emulators:exec --only auth,firestore --project demo-thaw-mobile "node tests/firebase.cjs"
+      - run: npx expo export --platform all --max-workers 2
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          EXPO_NO_BUNDLE_SPLITTING: '1'
+      - run: node scripts/demo.mjs dist demo-dist --shop
+
+      - name: Browser smoke test
+        env:
+          EXPO_PUBLIC_API_URL: http://127.0.0.1:8000
+          EXPO_PUBLIC_FIREBASE_MODE: emulator
+          EXPO_PUBLIC_FIREBASE_HOST: 127.0.0.1
+          EXPO_PUBLIC_FIREBASE_PROJECT_ID: demo-thaw-mobile
+          EXPO_PUBLIC_FIREBASE_API_KEY: demo-thaw-local
+          EXPO_PUBLIC_FIREBASE_APP_ID: "1:123456789:web:123456789abcdef"
+          EXPO_NO_TELEMETRY: '1'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/web" playwright@1.56.1
+          export NODE_PATH="$RUNNER_TEMP/web/node_modules"
+          "$NODE_PATH/.bin/playwright" install --with-deps chromium
+          python -m http.server 8091 --bind 127.0.0.1 --directory demo-dist &
+          preview_pid=$!
+          trap 'kill "$preview_pid" || true' EXIT
+          export PREVIEW=http://127.0.0.1:8091/
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 "$PREVIEW" > /dev/null
+          node tests/plus.cjs
+          node tests/pwa.cjs
+          unset PREVIEW
+          kill "$preview_pid"
+          trap - EXIT
+          python -m uvicorn main:app --app-dir api --port 8000 &
+          api_pid=$!
+          npx expo start --localhost --port 8081 &
+          expo_pid=$!
+          trap 'kill "$api_pid" "$expo_pid" || true' EXIT
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 2 http://127.0.0.1:8000/health
+          curl -fsS --retry 45 --retry-connrefused --retry-delay 2 http://127.0.0.1:8081/status
+          node tests/web.cjs
+          node tests/privacy.cjs
+          node tests/quick.cjs
+          node tests/screenshot.cjs
+          node tests/appearance.cjs
+          node tests/preferences.cjs
+          node tests/finance.cjs
+          node tests/prediction.cjs
+          node tests/journey.cjs
+          npx --yes firebase-tools@14.17.0 emulators:exec --only auth,firestore --project demo-thaw-mobile "node tests/mobile.cjs"

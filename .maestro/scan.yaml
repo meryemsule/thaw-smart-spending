@@ -1,0 +1,14 @@
+appId: app.thaw.mobile
+---
+- launchApp
+- tapOn:
+    text: "Atla"
+    optional: true
+- tapOn: "Link Yapıştır"
+- tapOn: "Kod veya fiyat tara"
+- assertVisible: "Barkod / QR"
+- tapOn: "Barkod veya QR bağlantısı"
+- inputText: "8691234567890"
+- hideKeyboard
+- tapOn: "Kodu kullan"
+- assertVisible: "Kod veya fiyat tara"

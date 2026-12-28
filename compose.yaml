@@ -1,0 +1,16 @@
+name: thaw-local
+services:
+  api:
+    build:
+      context: ./api
+    ports:
+      - "127.0.0.1:${THAW_PORT:-8001}:8000"
+    environment:
+      THAW_FIREBASE_PROJECT_ID: "${THAW_FIREBASE_PROJECT_ID:-}"
+      THAW_RATE_LIMIT: "${THAW_RATE_LIMIT:-60}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=16m,mode=1777

@@ -1,0 +1,45 @@
+name: Android demo APK
+on:
+  workflow_dispatch:
+  push:
+    tags: ["demo-*"]
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      EXPO_NO_TELEMETRY: "1"
+      EXPO_NO_DOTENV: "1"
+      EXPO_PUBLIC_FIREBASE_MODE: "off"
+      SENTRY_DISABLE_AUTO_UPLOAD: "true"
+      GRADLE_OPTS: "-Dorg.gradle.workers.max=2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: npm ci
+      - run: npm run check
+      - run: npx expo prebuild --platform android --no-install
+      - run: node tests/android.cjs
+      - run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a
+          cp app/build/outputs/apk/release/app-release.apk ../THAW-demo-arm64.apk
+          cd ..
+          sha256sum THAW-demo-arm64.apk > THAW-demo-arm64.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: THAW-demo-arm64
+          path: THAW-demo-arm64.apk*
+          if-no-files-found: error
+          retention-days: 7

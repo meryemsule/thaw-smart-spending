@@ -1,0 +1,17 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "allowJs": false,
+    "resolveJsonModule": true,
+    "strict": true,
+    "noEmit": true,
+    "types": ["jest", "node", "react"]
+  },
+  "include": [
+    "index.ts",
+    "App.tsx",
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "tests/**/*.tsx"
+  ]
+}
